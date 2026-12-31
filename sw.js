@@ -15,14 +15,14 @@ self.addEventListener('install', e => {
   ]).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => /^mu-(shell|data)-v\d+$/.test(k) && k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return; // аудиото минава направо
   // шрифтове и локално аудио – от кеша (езанът се кешира при първото пускане)
   if (url.pathname.endsWith('.woff2') || /\/audio\/.+\.mp3$/.test(url.pathname)) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok) { const cl = r.clone(); caches.open(DATA).then(c => c.put(req, cl)); } return r; })));
+    e.respondWith(caches.open(DATA).then(c => c.match(req)).then(hit => hit || fetch(req).then(r => { if (r.ok) { const cl = r.clone(); caches.open(DATA).then(c => c.put(req, cl)); } return r; })));
     return;
   }
   e.respondWith((async () => {
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
       const r = await Promise.race([net, slow]);
       if (r) return r;
     } catch (err) {}
-    const hit = await caches.match(req, { ignoreSearch: true });
+    const hit = await caches.open(SHELL).then(c => c.match(req, { ignoreSearch: true }));
     return hit || net;
   })());
 });
